@@ -25,19 +25,20 @@ from skimage import measure
 # ---------------------------------------------------------------- parameters (mm)
 HALF_W = 88.0            # outline half width (176 mm wide)
 DEPTH = 148.0            # outline back (y=0, hinge side) to front
-BACK_R, FRONT_R = 45.0, 28.0   # rounded corners of the outline
+BACK_R, FRONT_R = 55.0, 50.0   # rounded corners of the outline
 FAN_CENTER = (0.0, -10.0)      # ribs radiate from here, like a real scallop
 FAN_R = 158.0                  # radius of the fan-shaped front edge
 LOBES = 36                     # 36 -> a rib every 10 degrees
 LOBE_DEPTH = 3.5
 
 # lid (z = 0 is the open face, which rests on the base when closed)
-LID_RIM_H, LID_PEAK_H, LID_ROUND = 14.0, 50.0, 14.0
+LID_RIM_H, LID_PEAK_H, LID_ROUND = 12.0, 54.0, 20.0
+DOME_SAG = 6.0          # how much the top curves down toward the edges
 RIB_H = 1.8
 WALL = 3.0
 BEZEL_T = 3.0
-CAVITY = dict(cx=0.0, cy=72.0, hx=75.0, hy=48.0, z0=BEZEL_T, z1=BEZEL_T + 40.0, r=6.0)
-SCREW_XY = [(-62, 14), (62, 14), (-62, 128), (62, 128)]
+CAVITY = dict(cx=0.0, cy=72.0, hx=75.0, hy=48.0, z0=BEZEL_T, z1=BEZEL_T + 34.0, r=16.0)
+SCREW_XY = [(-58, 20), (58, 20), (-52, 128), (52, 128)]
 SCREW_PILOT_R, SCREW_CLEAR_R = 1.3, 1.7
 
 # screen (Saravati 5" 800x480, board 121.11 x 77.93 mm)
@@ -47,7 +48,9 @@ WINDOW_OFFSET = (0.0, 0.0)      # shift if the glass is not centered on the boar
 
 # base (keyboard 145 x 100 x 20 mm)
 BASE_H = 24.0
-POCKET = dict(cx=0.0, cy=70.0, hx=73.5, hy=51.0, depth=21.0, r=8.0)
+POCKET = dict(cx=0.0, cy=70.0, hx=74.0, hy=51.5, depth=21.0, r=8.0)   # 1.5 mm clearance
+SCOOP = dict(y=70.0, half=11.0, depth=15.0)   # side scoops: grip + charging cable
+PUSH_HOLE_R = 14.0                            # push the keyboard up from below
 FLUTE = 1.5
 
 # hinge
@@ -140,12 +143,19 @@ def hinge_pin(g):
 
 
 # ---------------------------------------------------------------- parts
+def lid_top(x, y, d_in):
+    """Height of the lid's outer surface: a round edge (quarter circle) + a domed top."""
+    t = np.minimum(d_in / LID_ROUND, 1.0)
+    edge = np.sqrt(np.clip(1 - (1 - t) ** 2, 0, 1))
+    sag = DOME_SAG * ((x / HALF_W) ** 2 + ((y - DEPTH / 2) / (DEPTH / 2)) ** 2)
+    return LID_RIM_H + (LID_PEAK_H - LID_RIM_H - sag) * edge
+
+
 def lid_sdf(g):
     d_in = np.maximum(-g.d2, 0)
-    t = np.minimum(d_in / LID_ROUND, 1.0)
-    ztop = LID_RIM_H + (LID_PEAK_H - LID_RIM_H) * (1 - (1 - t) ** 2)
+    ztop = lid_top(g.x, g.y, d_in)
     ztop = ztop + RIB_H * rib(g.phi) * np.clip((d_in - 4) / 10, 0, 1)
-    ztop = ztop + 0.35 * np.cos(2 * np.pi * g.rr / 11.0) * np.clip((d_in - 12) / 10, 0, 1)
+    ztop = ztop + 0.25 * np.cos(2 * np.pi * g.rr / 11.0) * np.clip((d_in - 12) / 10, 0, 1)
     s = np.maximum(np.maximum(g.d2, -g.z), g.z - ztop)
 
     # recess for the bezel plate, and the cavity for screen + Pi
@@ -158,9 +168,10 @@ def lid_sdf(g):
     # screw pilots, power-cable slot (left side), roof vents
     for sx, sy in SCREW_XY:
         s = np.maximum(s, -np.maximum(np.hypot(g.x - sx, g.y - sy) - SCREW_PILOT_R, g.z - 14))
-    slot = np.maximum(np.maximum(slab(g.x, -HALF_W - 5, c["cx"] - c["hx"] + 1), slab(g.y, 55, 85)),
-                      slab(g.z, 8, 20))
-    s = np.maximum(s, -slot)
+    for side in (-1, 1):   # cable slots on both sides
+        slot = np.maximum(np.maximum(slab(side * g.x, c["hx"] - 1, HALF_W + 5), slab(g.y, 55, 85)),
+                          slab(g.z, 8, 20))
+        s = np.maximum(s, -slot)
     for ang in np.radians([-20, -10, 0, 10, 20]):
         ux, uy = np.sin(ang), np.cos(ang)
         px, py = g.x - FAN_CENTER[0], g.y - FAN_CENTER[1]
@@ -184,7 +195,7 @@ def lid_sdf(g):
 
 def base_sdf(g):
     d2 = g.d2 + FLUTE * (1 - rib(g.phi)) * np.clip(-g.z / BASE_H, 0, 1)   # flutes cut inward
-    r = 5.0
+    r = 9.0
     e = d2 + r
     f = (-BASE_H + r) - g.z
     body = np.hypot(np.maximum(e, 0), np.maximum(f, 0)) + np.minimum(np.maximum(e, f), 0) - r
@@ -196,6 +207,16 @@ def base_sdf(g):
     s = np.maximum(s, -pocket)
     notch = np.maximum(np.hypot(g.x, g.y - (p["cy"] + p["hy"])) - 13.0, slab(g.z, -13, 5))
     s = np.maximum(s, -notch)
+    # side scoops: U-shaped cuts through both side walls (fingers + charging cable)
+    sc = SCOOP
+    u_bottom = -sc["depth"] + sc["half"]
+    u = np.minimum(np.maximum(np.abs(g.y - sc["y"]) - sc["half"], u_bottom - g.z),
+                   np.hypot(g.y - sc["y"], g.z - u_bottom) - sc["half"])
+    u = np.maximum(np.maximum(u, g.z - 5), slab(np.abs(g.x), p["hx"] - 12, HALF_W + 10))
+    s = np.maximum(s, -u)
+    # push-up hole through the floor
+    s = np.maximum(s, -np.maximum(np.hypot(g.x - p["cx"], g.y - p["cy"]) - PUSH_HOLE_R,
+                                   slab(g.z, -BASE_H - 2, -p["depth"] + 1)))
 
     # rear block under the hinge and the stop "ears" behind it
     hx = HINGE_X + 2
