@@ -86,6 +86,10 @@ To upload books, open **Library** and press **`u`**. The deck shows a web addres
 - **Upload page port:** TCP 8080 (`DECK_UPLOAD_PORT` to change).
 - **Saved data** lives in `~/.deck/`: name, team key, peers, background, bookmarks, high score, chat history.
 
+## 3D-printed case
+
+The `case/` folder has a scallop-shell clamshell case for the Bambu Lab A1 mini (see `case/README.md`).
+
 ## Files
 
 `deck.py` menu · `net.py` encrypted network + help alerts · `upload.py` book upload page · `chat.py` · `reader.py` · `arcade.py` · `twirl.py` screensaver · `common.py` shared helpers · `logo.png`/`logo.txt` CLN logo · `install.sh`
