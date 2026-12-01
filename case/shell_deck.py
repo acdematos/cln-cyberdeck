@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
 """Scallop-shell clamshell case for the Pi 2 cyberdeck (Bambu Lab A1 mini, 180 mm bed).
 
-Parts (all print without glue):
-  lid.stl    - top shell: holds the 5" screen with the Pi 2 behind it
-  bezel.stl  - front plate with the screen window; screws into the lid (4x M3 x 8-10 mm)
+Parts (one deck):
+  shell.stl  - lid, lower part: holds the 5" screen with the Pi 2 behind it
+  cap.stl    - lid, domed top: glues onto the shell (split so neither needs tall supports)
+  bezel.stl  - front plate with the screen window; screws into the shell (4x M3 x 8 mm)
   base.stl   - bottom shell: pocket for the mini wireless keyboard
-Hinge: 5 knuckles, pin = a piece of 1.75 mm filament through all of them.
-The lid stops by itself at about 110 degrees open (the base's rear "ears").
+  link.stl   - hinge link bar, print 2
+Hinge: 360-degree double hinge. Two link bars join the base (axis A) and the lid
+(axis B); both pins are pieces of 1.75 mm filament. The lid stops at about 104
+degrees on the links. Laptop mode: links up. Stand mode: links flipped down, the
+base lies upside down behind the screen. Two short lock pins hold the links.
 
 Built from signed distance fields + marching cubes, so every shape is a
 parameter below: measure your screen/keyboard and re-run if they differ.
@@ -35,7 +39,7 @@ LOBES = 36                     # 36 -> a rib every 10 degrees
 LOBE_DEPTH = 3.5
 
 # lid (z = 0 is the open face, which rests on the base when closed)
-LID_RIM_H, LID_PEAK_H, LID_ROUND = 12.0, 54.0, 20.0
+LID_RIM_H, LID_PEAK_H, LID_ROUND = 12.0, 50.0, 20.0
 DOME_SAG = 6.0          # how much the top curves down toward the edges
 RIB_H = 1.8
 WALL = 3.0
@@ -57,10 +61,17 @@ SCOOP = dict(y=70.0, half=11.0, depth=15.0)   # side scoops: grip + charging cab
 PUSH_HOLE_R = 14.0                            # push the keyboard up from below
 FLUTE = 1.5
 
-# hinge
-AXIS_Y, AXIS_Z, KNUCKLE_R, PIN_R = -6.6, 6.0, 6.0, 1.0   # pin: 1.75 mm filament
+# 360-degree double hinge: base --(axis A)-- link --(axis B)-- lid
+KNUCKLE_R, PIN_R = 6.0, 1.0                  # pins: 1.75 mm filament
+AXIS_A = (-6.6, -BASE_H + KNUCKLE_R)          # (y, z) base <-> link, flush with the base bottom
+AXIS_B = (-6.6, 6.0)                          # (y, z) link <-> lid
 HINGE_X, GAP = 56.0, 0.6
-TAIL = dict(y0=-28.0, y1=-20.0, top=10.0)   # the stop "ears" behind the hinge
+LOCK_OFF = 3.6        # lock-pin holes this far from axis A (link locked at 0 or 180 deg)
+EAR = dict(r0=6.8, r1=14.0, a0=45.0, a1=108.0)   # lid stop ear: hits the link at about 110 deg
+
+# the lid is printed in two parts that glue together, so neither needs supports
+SPLIT_Z = CAVITY["z1"]                        # top of the screen + Pi cavity
+TONGUE = dict(w=2.5, h=1.8, clear=0.25)       # locating rim on the shell, recess in the cap
 
 
 # ---------------------------------------------------------------- helpers
@@ -133,13 +144,13 @@ class Grid:
 
 
 def knuckle_segments(owner):
-    """x ranges of the hinge knuckles; owner 'base' gets segments 0, 2, 4."""
+    """x ranges of the 5 hinge segments: base and lid own 0, 2, 4; the link owns 1 and 3."""
     n = 5
     w = (2 * HINGE_X - (n - 1) * GAP) / n
     segs = []
     for i in range(n):
         a = -HINGE_X + i * (w + GAP)
-        if (i % 2 == 0) == (owner == "base"):
+        if (i % 2 == 1) == (owner == "link"):
             segs.append((a, a + w))
     return segs
 
@@ -152,8 +163,12 @@ def x_segments(x, segs):
     return d
 
 
-def hinge_pin(g):
-    return np.hypot(g.y - AXIS_Y, g.z - AXIS_Z) - PIN_R
+def r_from(g, ax):
+    return np.hypot(g.y - ax[0], g.z - ax[1])
+
+
+def pin_hole(g, ax, r=PIN_R):
+    return np.maximum(np.hypot(g.y - ax[0], g.z - ax[1]) - r, slab(g.x, -HINGE_X - 1, HINGE_X + 1))
 
 
 # ---------------------------------------------------------------- parts
@@ -198,13 +213,47 @@ def lid_sdf(g):
     pearl = np.sqrt(g.x ** 2 + (g.y - (DEPTH - 1)) ** 2 + (g.z - 7.0) ** 2) - 6.0
     s = np.minimum(s, pearl)
 
-    # hinge knuckles (lid owns segments 1 and 3)
-    prof = np.minimum(np.hypot(g.y - AXIS_Y, g.z - AXIS_Z) - KNUCKLE_R,
-                      np.maximum(slab(g.y, AXIS_Y, 0.8), slab(g.z, 0, AXIS_Z + KNUCKLE_R)))
-    kn = np.maximum(prof, x_segments(g.x, knuckle_segments("lid")))
-    s = np.minimum(s, kn)
-    s = np.maximum(s, -np.maximum(hinge_pin(g), slab(g.x, -HINGE_X - 1, HINGE_X + 1)))
+    # hinge knuckles at axis B (lid owns segments 0, 2, 4)
+    by, bz = AXIS_B
+    prof = np.minimum(r_from(g, AXIS_B) - KNUCKLE_R,
+                      np.maximum(slab(g.y, by, 8.0), slab(g.z, 0, bz + KNUCKLE_R)))
+    s = np.minimum(s, np.maximum(prof, x_segments(g.x, knuckle_segments("lid"))))
+    # stop ear in the link segments: rests on the link bar when the lid is ~110 deg open
+    ang = np.degrees(np.arctan2(g.z - bz, g.y - by))
+    e = EAR
+    ear = np.maximum(slab(r_from(g, AXIS_B), e["r0"], e["r1"]), slab(ang, e["a0"], e["a1"]))
+    ear = np.maximum(ear, x_segments(g.x, knuckle_segments("link")))
+    s = np.minimum(s, ear)
+    s = np.maximum(s, -pin_hole(g, AXIS_B))
     return s
+
+
+def cap_region(g):
+    """Everything above the split plane where the dome is at least 0.8 mm thick."""
+    d_in = np.maximum(-g.d2, 0)
+    return np.maximum(SPLIT_Z - g.z, (SPLIT_Z + 0.8) - lid_top(g.x, g.y, d_in))
+
+
+def cav2(g):
+    c = CAVITY
+    return smin_box2d(g.x - c["cx"], g.y - c["cy"], c["hx"], c["hy"], c["r"])
+
+
+def shell_sdf(g):
+    """Lid, lower part: printed bezel-face down."""
+    s = np.maximum(lid_sdf(g), -cap_region(g))
+    t = TONGUE
+    tongue = np.maximum(slab(cav2(g), 0, t["w"]), slab(g.z, SPLIT_Z - 1, SPLIT_Z + t["h"]))
+    return np.minimum(s, tongue)
+
+
+def cap_sdf(g):
+    """Lid, domed top: printed flat side down."""
+    s = np.maximum(lid_sdf(g), cap_region(g))
+    t = TONGUE
+    recess = np.maximum(slab(cav2(g), -t["clear"], t["w"] + t["clear"]),
+                        slab(g.z, SPLIT_Z - 1, SPLIT_Z + t["h"] + 0.2))
+    return np.maximum(s, -recess)
 
 
 def base_sdf(g):
@@ -231,20 +280,29 @@ def base_sdf(g):
     s = np.maximum(s, -np.maximum(np.hypot(g.x - p["cx"], g.y - p["cy"]) - PUSH_HOLE_R,
                                    slab(g.z, -BASE_H - 2, -p["depth"] + 1)))
 
-    # rear block under the hinge and the stop "ears" behind it
-    hx = HINGE_X + 2
-    rear = np.maximum(np.maximum(slab(g.x, -hx, hx), slab(g.y, TAIL["y0"], 0.5)),
-                      slab(g.z, -BASE_H, -4.0))
-    ears = np.maximum(np.maximum(slab(g.x, -hx, hx), slab(g.y, TAIL["y0"], TAIL["y1"])),
-                      slab(g.z, -BASE_H, TAIL["top"]))
-    s = np.minimum(s, np.minimum(rear, ears))
-
-    # knuckles (base owns segments 0, 2, 4)
-    web = np.minimum(np.maximum(slab(g.y, -2 * KNUCKLE_R - 0.6, -0.6), slab(g.z, -4.5, AXIS_Z)),
-                     np.maximum(slab(g.y, -2 * KNUCKLE_R - 0.6, 0.5), slab(g.z, -4.5, 0)))
-    prof = np.minimum(np.hypot(g.y - AXIS_Y, g.z - AXIS_Z) - KNUCKLE_R, web)
+    # knuckles at axis A (base owns segments 0, 2, 4), flush with the bottom
+    ay, az = AXIS_A
+    web = np.maximum(slab(g.y, ay, 8.0), slab(g.z, -BASE_H, -10.0))
+    prof = np.minimum(r_from(g, AXIS_A) - KNUCKLE_R, web)
     s = np.minimum(s, np.maximum(prof, x_segments(g.x, knuckle_segments("base"))))
-    s = np.maximum(s, -np.maximum(hinge_pin(g), slab(g.x, -HINGE_X - 1, HINGE_X + 1)))
+    s = np.maximum(s, -pin_hole(g, AXIS_A))
+    # lock-pin holes in the two outer knuckles (link at 0 deg -> upper hole, 180 deg -> lower)
+    outer = x_segments(g.x, [(-HINGE_X - 1, knuckle_segments("base")[0][1]),
+                             (knuckle_segments("base")[-1][0], HINGE_X + 1)])
+    for dz in (LOCK_OFF, -LOCK_OFF):
+        s = np.maximum(s, -np.maximum(np.hypot(g.y - ay, g.z - (az + dz)) - PIN_R, outer))
+    return s
+
+
+def link_sdf(g, segs=None):
+    """Two identical bars joining axis A (base) and axis B (lid)."""
+    (ay, az), (by, bz) = AXIS_A, AXIS_B
+    t = np.clip((g.z - az) / (bz - az), 0, 1)          # A and B share y
+    bar = np.hypot(g.y - ay, g.z - (az + t * (bz - az))) - KNUCKLE_R
+    s = np.maximum(bar, x_segments(g.x, segs or knuckle_segments("link")))
+    s = np.maximum(s, -pin_hole(g, AXIS_A))
+    s = np.maximum(s, -pin_hole(g, AXIS_B))
+    s = np.maximum(s, -pin_hole(g, (ay, az + LOCK_OFF)))
     return s
 
 
@@ -266,11 +324,28 @@ def bezel_sdf(g):
     return s
 
 
+_Y0 = AXIS_A[0] - KNUCKLE_R - 2
+_SEG1 = knuckle_segments("link")[0]
 PARTS = {
-    "lid": (lid_sdf, (-HALF_W - 4, AXIS_Y - KNUCKLE_R - 2, -1.0), (HALF_W + 4, DEPTH + 8, LID_PEAK_H + RIB_H + 3)),
-    "base": (base_sdf, (-HALF_W - 4, TAIL["y0"] - 2, -BASE_H - 1), (HALF_W + 4, DEPTH + 3, AXIS_Z + KNUCKLE_R + 2)),
+    "lid": (lid_sdf, (-HALF_W - 4, _Y0, -1.0), (HALF_W + 4, DEPTH + 8, LID_PEAK_H + RIB_H + 3)),
+    "shell": (shell_sdf, (-HALF_W - 4, _Y0, -1.0), (HALF_W + 4, DEPTH + 8, LID_PEAK_H + RIB_H + 3)),
+    "cap": (cap_sdf, (-HALF_W - 4, -2.0, SPLIT_Z - 2), (HALF_W + 4, DEPTH + 8, LID_PEAK_H + RIB_H + 3)),
+    "base": (base_sdf, (-HALF_W - 4, _Y0, -BASE_H - 1), (HALF_W + 4, DEPTH + 3, 2.0)),
+    "link": (link_sdf, (-HINGE_X - 1, _Y0, AXIS_A[1] - KNUCKLE_R - 1),
+             (HINGE_X + 1, AXIS_A[0] + KNUCKLE_R + 1, AXIS_B[1] + KNUCKLE_R + 1)),
+    "link1": (lambda g: link_sdf(g, [_SEG1]), (_SEG1[0] - 1, _Y0, AXIS_A[1] - KNUCKLE_R - 1),
+              (_SEG1[1] + 1, AXIS_A[0] + KNUCKLE_R + 1, AXIS_B[1] + KNUCKLE_R + 1)),
     "bezel": (bezel_sdf, (-HALF_W, -2, -1.0), (HALF_W, DEPTH + 2, BEZEL_T + 4)),
 }
+# files to print, and how each is turned to lie on the bed (rotations only)
+PRINT = {
+    "shell": lambda v: v,
+    "cap": lambda v: v,                                      # flat side already down
+    "base": lambda v: v,
+    "link": lambda v: np.c_[v[:, 1], v[:, 2], v[:, 0]],     # bar lies flat
+    "bezel": lambda v: v,
+}
+PRINT_PART = {"link": "link1"}
 
 
 # ---------------------------------------------------------------- meshing + STL
@@ -278,6 +353,7 @@ def mesh(name, res):
     fn, lo, hi = PARTS[name]
     g = Grid(lo, hi, res)
     vol = fn(g).astype(np.float32)
+    vol[vol == 0] = 1e-4   # exact zeros on grid nodes give marching-cubes holes
     vol[0, :, :] = vol[-1, :, :] = vol[:, 0, :] = vol[:, -1, :] = vol[:, :, 0] = vol[:, :, -1] = 1.0
     verts, faces, _, _ = measure.marching_cubes(vol, 0.0, spacing=(res,) * 3,
                                                 gradient_direction="ascent")
@@ -311,10 +387,12 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--res", type=float, default=0.5)
     ap.add_argument("--out", default="out")
-    ap.add_argument("--parts", default="lid,base,bezel")
+    ap.add_argument("--parts", default="shell,cap,base,link,bezel")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     for name in a.parts.split(","):
-        v, f, _, _ = mesh(name, a.res)
+        v, f, _, _ = mesh(PRINT_PART.get(name, name), a.res)
+        v = PRINT[name](v)
+        v = v - v.min(0) + [0, 0, 0]
         write_stl(os.path.join(a.out, f"{name}.stl"), v, f)
         print(name, len(f), "triangles", check(v, f))
