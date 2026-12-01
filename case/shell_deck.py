@@ -48,7 +48,7 @@ WINDOW_OFFSET = (0.0, 0.0)      # shift if the glass is not centered on the boar
 
 # base (keyboard 145 x 100 x 20 mm)
 BASE_H = 24.0
-POCKET = dict(cx=0.0, cy=70.0, hx=74.0, hy=51.5, depth=21.0, r=8.0)   # 1.5 mm clearance
+POCKET = dict(cx=0.0, cy=70.0, hx=74.5, hy=52.0, depth=21.0, r=20.0)  # i8-style keyboard, ~2 mm clearance
 SCOOP = dict(y=70.0, half=11.0, depth=15.0)   # side scoops: grip + charging cable
 PUSH_HOLE_R = 14.0                            # push the keyboard up from below
 FLUTE = 1.5
