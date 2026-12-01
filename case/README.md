@@ -2,7 +2,7 @@
 
 A rounded seashell-style clamshell for the Pi 2 cyberdeck, in **3 printed parts**. The lid is a domed, fluted scallop that holds the 5" screen with the Pi 2 behind it. The base holds the mini wireless keyboard, which lifts out. A filament-pin hinge stops the lid at about 105° open.
 
-- **Keyboard comes out easily:** finger scoops on both sides, a notch at the front, and a round push-up hole in the floor. The pocket follows the keyboard's rounded i8 shape (large curved ends) with about 2 mm of clearance; any 145 × 100 mm keyboard with corners at least 15 mm round fits.
+- **Keyboard comes out easily:** finger scoops on both sides, a notch at the front, and a round push-up hole in the floor. The pocket follows the keyboard's real outline, traced from Saravati's product photo and scaled to 145 × 100 mm, with 1.5 mm of clearance. The touchpad end faces the hinge.
 - **Cable openings:** the side scoops go through the base wall, so the keyboard can charge in place whichever side its port is on. The lid has a slot on each side for the Pi's power cable.
 
 | Part | Size (mm) | Print orientation | Supports |
@@ -35,7 +35,7 @@ All three fit the A1 mini's 180 × 180 mm bed one at a time. The base is close t
 
 ## Adjusting it
 
-Everything is a parameter at the top of `shell_deck.py`. Measure your screen's visible glass area and set `WINDOW` and `WINDOW_OFFSET`; the default assumes the glass is centred on the board. Then rebuild:
+Everything is a parameter at the top of `shell_deck.py`. The keyboard outline is in `keyboard_outline.py`; once you have the keyboard, you can re-trace it from your own top-down photo. Measure your screen's visible glass area and set `WINDOW` and `WINDOW_OFFSET`; the default assumes the glass is centred on the board. Then rebuild:
 
 ```
 pip install numpy scipy scikit-image
@@ -48,6 +48,6 @@ python3 shell_deck.py            # writes out/lid.stl, out/base.stl, out/bezel.s
 
 - All three meshes are watertight and fit 180 × 180 mm.
 - The lid closes flush on the base, swings freely to about 104°, then rests on the base's rear "ears".
-- The screen + Pi cavity is 150 × 96 × 34 mm (the stack is about 30 mm), and the keyboard pocket is 149 × 104 × 21 mm with 20 mm corner radii (keyboard 145 × 100 × 20).
+- The screen + Pi cavity is 150 × 96 × 34 mm (the stack is about 30 mm), and the keyboard pocket follows the traced outline, 21 mm deep (keyboard 145 × 100 × 20) (keyboard 145 × 100 × 20).
 
 Not yet test-printed: check the screen window position and hinge fit on your first print.

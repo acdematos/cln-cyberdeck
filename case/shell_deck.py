@@ -19,8 +19,11 @@ import os
 import struct
 
 import numpy as np
+from matplotlib.path import Path
 from scipy import ndimage
 from skimage import measure
+
+from keyboard_outline import KEYBOARD_OUTLINE
 
 # ---------------------------------------------------------------- parameters (mm)
 HALF_W = 88.0            # outline half width (176 mm wide)
@@ -48,7 +51,8 @@ WINDOW_OFFSET = (0.0, 0.0)      # shift if the glass is not centered on the boar
 
 # base (keyboard 145 x 100 x 20 mm)
 BASE_H = 24.0
-POCKET = dict(cx=0.0, cy=70.0, hx=74.5, hy=52.0, depth=21.0, r=20.0)  # i8-style keyboard, ~2 mm clearance
+POCKET = dict(cx=0.0, cy=70.0, hx=74.0, hy=51.5, depth=21.0)   # centre + extents of the keyboard pocket
+KB_CLEARANCE = 1.5   # gap around the traced keyboard outline
 SCOOP = dict(y=70.0, half=11.0, depth=15.0)   # side scoops: grip + charging cable
 PUSH_HOLE_R = 14.0                            # push the keyboard up from below
 FLUTE = 1.5
@@ -97,6 +101,14 @@ def outline_sdf(xs, ys):
     return (ndimage.distance_transform_edt(~inside) - ndimage.distance_transform_edt(inside)) * step
 
 
+def poly_sdf(xs, ys, poly):
+    """2D signed distance to a polygon (EDT on a fine grid)."""
+    X, Y = np.meshgrid(xs, ys, indexing="ij")
+    inside = Path(poly).contains_points(np.c_[X.ravel(), Y.ravel()]).reshape(X.shape)
+    step = xs[1] - xs[0]
+    return (ndimage.distance_transform_edt(~inside) - ndimage.distance_transform_edt(inside)) * step
+
+
 class Grid:
     def __init__(self, lo, hi, res):
         self.res = res
@@ -110,6 +122,8 @@ class Grid:
         ix = np.round((self.axes[0] - fx[0]) / fine).astype(int)
         iy = np.round((self.axes[1] - fy[0]) / fine).astype(int)
         self.d2 = sd[np.ix_(ix, iy)].astype(np.float32)[:, :, None]
+        kb = np.array(KEYBOARD_OUTLINE) + (POCKET["cx"], POCKET["cy"])
+        self.kb2 = poly_sdf(fx, fy, kb)[np.ix_(ix, iy)].astype(np.float32)[:, :, None]
         X, Y = np.meshgrid(self.axes[0], self.axes[1], indexing="ij")
         self.phi = fan_angle(X, Y).astype(np.float32)[:, :, None]
         self.rr = np.hypot(X - FAN_CENTER[0], Y - FAN_CENTER[1]).astype(np.float32)[:, :, None]
@@ -202,8 +216,7 @@ def base_sdf(g):
     s = np.maximum(body, g.z)
 
     p = POCKET
-    pocket = np.maximum(smin_box2d(g.x - p["cx"], g.y - p["cy"], p["hx"], p["hy"], p["r"]),
-                        slab(g.z, -p["depth"], 5))
+    pocket = np.maximum(g.kb2 - KB_CLEARANCE, slab(g.z, -p["depth"], 5))   # follows the keyboard
     s = np.maximum(s, -pocket)
     notch = np.maximum(np.hypot(g.x, g.y - (p["cy"] + p["hy"])) - 13.0, slab(g.z, -13, 5))
     s = np.maximum(s, -notch)
