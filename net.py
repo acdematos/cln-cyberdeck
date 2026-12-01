@@ -81,6 +81,7 @@ class Hub:
         self.running = False
         self.mine, self.seen = set(), set()
         self.targets = []          # resolved IPs of decks outside this Wi-Fi
+        self.game_listener = None  # OVERDUE! team games get their own messages
         self._resolved_at = -1e9
         settings = common.load_json("settings.json", {})
         self.nick = settings.get("nick") or socket.gethostname()
@@ -218,7 +219,7 @@ class Hub:
                 self.send("hello")
                 last_hello = now
             try:
-                data, _addr = self.sock.recvfrom(8192)
+                data, _addr = self.sock.recvfrom(65535)
             except socket.timeout:
                 continue
             except OSError:
@@ -253,6 +254,11 @@ class Hub:
         with self.lock:
             new = name not in self.peers
             self.peers[name] = time.monotonic()
+        if isinstance(kind, str) and kind.startswith("od_"):
+            listener = self.game_listener
+            if listener:
+                listener(dict(msg, **{"from": name}))
+            return
         if kind == "bye":
             with self.lock:
                 self.peers.pop(name, None)

@@ -12,6 +12,7 @@ import arcade  # noqa: E402
 import chat  # noqa: E402
 import common  # noqa: E402
 import net  # noqa: E402
+import overdue  # noqa: E402
 import reader  # noqa: E402
 import twirl  # noqa: E402
 
@@ -20,6 +21,7 @@ MENU = [
     ("HELP!", "ask the team for help", net.ask_for_help),
     ("Library", "read e-books", reader.run),
     ("Arcade", "BRICKFALL", arcade.run),
+    ("Quest", "OVERDUE! Library of Things", overdue.run),
     ("Screensaver", "show the logo now", twirl.run),
     ("Background", "", "theme"),
     ("Exit", "back to the Linux prompt", None),
