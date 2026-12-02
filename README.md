@@ -91,7 +91,9 @@ Overnight, the borrowed tools and gadgets in the Library of Things came alive. L
 
 On each character's turn, two dice set how far it can move, and it gets one action before or after moving.
 
-**Play together:** on the title screen press `p`. One deck presses `h` to host, and the others press `j` and pick their character with 1–5. The host presses Enter to start. Each person plays their own character on their own deck, and the host deck plays anyone nobody picked. You can also join a game that has already started. It runs over the same encrypted team network as the chat, so it works from home through the VPN too. If someone leaves, the host takes over their character.
+**Saving:** the quest saves itself at the start of every turn, so a flat battery or pulled plug loses one move at most. Press `q` to stop any time, and `c` on the title screen to continue. A full quest takes about 1½–2½ hours alone, or 2–3 hours as a team.
+
+**Play together:** on the title screen press `p`. One deck presses `h` to host, and the others press `j` and pick their character with 1–5. The host presses Enter to start. Each person plays their own character on their own deck, and the host deck plays anyone nobody picked. You can also join a game that has already started. It runs over the same encrypted team network as the chat, so it works from home through the VPN too. If someone leaves, the host takes over their character. A team quest is saved on the host deck: next time, the host presses `p` then `c`, and everyone who joins gets their own character back.
 
 ## The 5" screen (800×480)
 

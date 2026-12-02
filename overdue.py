@@ -9,6 +9,7 @@ move, and you get one action (fix, throw, zap, search...) before or after
 moving. Then the rogue things take their turn.
 """
 import curses
+import os
 import random
 import time
 import uuid
@@ -84,20 +85,85 @@ HELP = [
 ]
 
 
+SOLO_SAVE, TEAM_SAVE = "overdue_save.json", "overdue_team_save.json"
+
+
+def saved_game(name):
+    d = common.load_json(name, {})
+    return d if d.get("version") == 1 and not d.get("over") else None
+
+
+def clear_save(name):
+    try:
+        os.remove(os.path.join(common.DATA, name))
+    except OSError:
+        pass
+
+
 def d6(rng, n):
     return [rng.randint(1, 6) for _ in range(n)]
 
 
 class Quest:
-    def __init__(self, rng=None):
+    def __init__(self, rng=None, saved=None, save_name=None):
         self.rng = rng or random.Random()
+        self.save_name = None
         self.items = 0            # score: lost items rescued
         self.tape = 0             # duct tape rolls (heal)
         self.floor = 0
         self.log = []
         self.team = [dict(v, x=0, y=0, hp=v["body"], max=v["body"], hero=True) for v in VOLUNTEERS]
         self.over = None          # None, "won" or "lost"
-        self.new_floor()
+        if saved:
+            self.load(saved)
+        else:
+            self.new_floor()
+        self.save_name = save_name
+        self.autosave()
+
+    # ------------------------------------------------------------- saving
+    FIELDS = ("items", "tape", "floor", "log", "over", "zaps", "kits", "rallies", "turn", "steps", "dice", "acted")
+
+    def to_dict(self):
+        d = {k: getattr(self, k) for k in self.FIELDS}
+        d.update(version=1, grid=["".join(r) for r in self.grid], rooms=self.rooms,
+                 corridor=sorted(self.corridor), rakes=sorted(self.rakes), rakes_seen=sorted(self.rakes_seen),
+                 seen=sorted(self.seen), searched=sorted(self.searched),
+                 bonus={str(k): v for k, v in self.bonus.items()}, things=self.things,
+                 team=[{k: v[k] for k in ("x", "y", "hp", "max", "gone") if k in v} for v in self.team],
+                 owners=getattr(self, "owners", None), rng=self.rng.getstate())
+        return d
+
+    def load(self, d):
+        for k in self.FIELDS:
+            setattr(self, k, d[k])
+        self.grid = [list(r) for r in d["grid"]]
+        self.rooms = [tuple(r) for r in d["rooms"]]
+        self.room_of = {(xx, yy): i for i, (x, y, w, h) in enumerate(self.rooms)
+                        for yy in range(y, y + h) for xx in range(x, x + w)}
+        self.corridor = {tuple(p) for p in d["corridor"]}
+        self.rakes = {tuple(p) for p in d["rakes"]}
+        self.rakes_seen = {tuple(p) for p in d["rakes_seen"]}
+        self.seen = {tuple(p) for p in d["seen"]}
+        self.searched = set(d["searched"])
+        self.bonus = {int(k): v for k, v in d["bonus"].items()}
+        self.things = d["things"]
+        for v, saved in zip(self.team, d["team"]):
+            v.update(saved)
+        if d.get("owners"):
+            self.owners = d["owners"]
+        st = d["rng"]
+        self.rng.setstate((st[0], tuple(st[1]), st[2]))
+        self.update_sight()
+
+    def autosave(self):
+        """Saved at the start of every turn, so a flat battery loses one move at most."""
+        if not self.save_name:
+            return
+        if self.over:
+            clear_save(self.save_name)
+        else:
+            common.save_json(self.save_name, self.to_dict())
 
     # ------------------------------------------------------------- map
     def new_floor(self):
@@ -105,7 +171,6 @@ class Quest:
             if self._generate():
                 break
         self.seen = set()
-        self.awake = set()
         self.searched = set()
         self.zaps, self.kits, self.rallies = 3, 2, 1
         self.bonus = {}
@@ -276,7 +341,7 @@ class Quest:
         self.seen |= vis
         for t in self.things:
             if (t["x"], t["y"]) in vis:
-                self.awake.add(id(t))
+                t["awake"] = True
 
     def visible_things(self, v):
         return [t for t in self.things if self.sees(v, t["x"], t["y"])]
@@ -304,6 +369,7 @@ class Quest:
         self.steps = sum(self.dice) + self.bonus.pop(self.turn, 0)
         self.acted = False
         self.update_sight()
+        self.autosave()
 
     def end_turn(self):
         self.turn += 1
@@ -492,7 +558,7 @@ class Quest:
             spots = [p for p in spots if self.tile(*p) in PASSABLE and not self.unit_at(*p)]
             if spots:
                 t = self.spawn(self.rng.choice(FLOOR_THINGS[self.floor + 1][:3]), *spots[0])
-                self.awake.add(id(t))
+                t["awake"] = True
                 self.say(f"A {t['name']} jumps out from behind a shelf!")
         else:
             self.say(f"{v['name']} searches the shelves. Just dust.")
@@ -512,7 +578,7 @@ class Quest:
     def things_turn(self):
         self.update_sight()
         for t in list(self.things):
-            if id(t) not in self.awake or self.over:
+            if not t.get("awake") or self.over:
                 continue
             targets = self.alive()
             if not targets:
@@ -671,7 +737,11 @@ def title(stdscr, best):
     lines = ["O V E R D U E !      a quest through the Library of Things", ""] + INTRO + [""]
     lines += [f"  {v['ch']}  {v['name']:<10} {v['role']:<13} {v['tip']}" for v in VOLUNTEERS]
     lines += ["", f"Most items ever rescued: {best}"]
-    return page(stdscr, lines, "Enter = play   p = play together   ? = how to play   q = back")
+    save = saved_game(SOLO_SAVE)
+    if save:
+        lines += [f"Saved quest: floor {save['floor'] + 1}/3, {save['items']} items rescued"]
+        return page(stdscr, lines, "c = continue   Enter = new quest   p = play together   ? = help   q = back")
+    return page(stdscr, lines, "Enter = new quest   p = play together   ? = how to play   q = back")
 
 
 def apply_key(q, k):
@@ -717,10 +787,19 @@ def run(stdscr, rng=None, link=None):
             continue
         if k == ord("p"):
             items = together(stdscr, rng, link)
-        elif k in (10, 13, curses.KEY_ENTER, ord(" ")):
-            q = Quest(rng)
+        elif k == ord("c") and saved_game(SOLO_SAVE):
+            q = Quest(rng, saved=saved_game(SOLO_SAVE), save_name=SOLO_SAVE)
             play(stdscr, q)
-            items = q.items
+            items = q.items if q.over else 0
+        elif k in (10, 13, curses.KEY_ENTER, ord(" ")):
+            if saved_game(SOLO_SAVE):
+                k2 = page(stdscr, ["START A NEW QUEST?", "", "Your saved quest will be replaced."],
+                          "y = start new   any other key = back")
+                if k2 not in (ord("y"), ord("Y")):
+                    continue
+            q = Quest(rng, save_name=SOLO_SAVE)
+            play(stdscr, q)
+            items = q.items if q.over else 0
         else:
             continue
         if items and items > best:
@@ -744,8 +823,9 @@ def play(stdscr, q):
             end_page(stdscr, q.over, q.items)
             return
         if k in (ord("q"), 27):
-            draw(stdscr, q, " Leave the quest? Progress is lost.  y = leave   any other key = stay")
+            draw(stdscr, q, " Leave? The quest is saved - press c on the title to continue.  y = leave")
             if wait_key(stdscr) in (ord("y"), ord("Y")):
+                q.autosave()
                 return
             msg = ""
             continue
@@ -803,9 +883,14 @@ def together(stdscr, rng=None, link=None):
                           "Up to five decks play one quest. Each person plays their own",
                           "volunteer. The host deck plays anyone nobody picked.", "",
                           "  h   host a game on this deck",
-                          "  j   join a game another deck is hosting"], "h = host   j = join   q = back")
+                          "  j   join a game another deck is hosting"]
+                     + ([f"  c   continue this deck's saved team quest (floor {team['floor'] + 1}/3)"]
+                        if (team := saved_game(TEAM_SAVE)) else []),
+                     "h = host   j = join   c = continue   q = back" if team else "h = host   j = join   q = back")
         if k == ord("h"):
             return host(stdscr, link, rng)
+        if k == ord("c") and team:
+            return host(stdscr, link, rng, saved=team)
         if k == ord("j"):
             return join(stdscr, link)
         return 0
@@ -822,10 +907,10 @@ def lobby_lines(seats, me, host_nick):
     return out
 
 
-def host(stdscr, link, rng=None):
+def host(stdscr, link, rng=None, saved=None):
     gid = uuid.uuid4().hex[:6]
     me = link.nick
-    seats = [None] * len(VOLUNTEERS)
+    seats = list(saved["owners"]) if saved and saved.get("owners") else [None] * len(VOLUNTEERS)
     last = 0.0
     while True:
         for m in link.poll():
@@ -847,7 +932,11 @@ def host(stdscr, link, rng=None):
         common.put(stdscr, 0, 0, f" OVERDUE!  hosting a team game  (code {gid})".ljust(80),
                    curses.A_REVERSE | curses.A_BOLD)
         common.put(stdscr, 2, 3, "Other decks: open OVERDUE!, press p, then j to join this game.")
-        common.put(stdscr, 3, 3, "On this deck, press 1-5 to play that volunteer yourself.")
+        common.put(stdscr, 3, 3, "Press 1-5 to play a volunteer on this deck (again to free it).")
+        if saved:
+            common.put(stdscr, 13, 3, f"Continuing the saved quest: floor {saved['floor'] + 1}/3, "
+                       f"{saved['items']} items. Teammates get their volunteer back when they join.",
+                       common.color(common.GREEN))
         for i, line in enumerate(lobby_lines(seats, me, me)):
             common.put(stdscr, 5 + i, 0, line, common.color(VOLUNTEERS[i]["color"]) | curses.A_BOLD)
         others = sorted({s for s in seats if s and s != me})
@@ -862,10 +951,9 @@ def host(stdscr, link, rng=None):
             return 0
         if ord("1") <= k <= ord("5"):
             i = k - ord("1")
-            if seats[i] in (None, me):
-                seats[i] = None if seats[i] == me else me
+            seats[i] = me if seats[i] is None else None     # take it, or free it for someone else
         if k in (10, 13, curses.KEY_ENTER):
-            q = Quest(rng)
+            q = Quest(rng, saved=saved, save_name=TEAM_SAVE)
             q.owners = seats
             return host_game(stdscr, link, q, gid)
 
@@ -967,10 +1055,11 @@ def host_game(stdscr, link, q, gid):
         if k == -1:
             continue
         if k in (ord("q"), 27):
-            draw(stdscr, q, " End the quest for everyone?  y = end   any other key = keep playing")
+            draw(stdscr, q, " Stop for everyone? It's saved on this deck to continue later.  y = stop")
             if wait_key(stdscr) in (ord("y"), ord("Y")):
+                q.autosave()
                 link.send("od_end", game=gid)
-                return q.items
+                return 0
             continue
         if k == ord("?"):
             page(stdscr, HELP)
