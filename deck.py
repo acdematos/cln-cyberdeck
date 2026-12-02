@@ -71,6 +71,8 @@ def main(stdscr):
     common.init_colors(stdscr)
     stdscr.keypad(True)
     hub = net.HUB
+    if not common.load_json("settings.json", {}).get("nick"):
+        net.ask_name(stdscr)            # first run: whose deck is this?
     if not hub.has_key():
         net.change_passphrase(stdscr)   # first run: Esc skips, chat asks again later
     hub.start()

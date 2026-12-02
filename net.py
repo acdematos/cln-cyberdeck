@@ -311,6 +311,8 @@ def ensure_started(stdscr):
     """Start the hub, asking for the team passphrase the first time."""
     if HUB.running:
         return True
+    if not common.load_json("settings.json", {}).get("nick"):
+        ask_name(stdscr)
     if not HUB.has_key():
         if not change_passphrase(stdscr):
             return False
@@ -318,6 +320,24 @@ def ensure_started(stdscr):
         common.notice(stdscr, HUB.error, common.RED)
         return False
     return True
+
+
+def clean_name(text):
+    """A display name: printable, no spaces at the ends, at most 20 characters."""
+    return "".join(ch for ch in str(text) if ch.isprintable()).strip()[:20]
+
+
+def ask_name(stdscr):
+    """First start: whose deck is this? (Esc keeps the Pi's network name.)"""
+    name = common.prompt(stdscr, "WHOSE DECK IS THIS?",
+                         "Type your name. The team sees it in the chat, help alerts and games.",
+                         max_len=20)
+    name = clean_name(name or "")
+    if name:
+        HUB.nick = name
+        settings = common.load_json("settings.json", {})
+        settings["nick"] = name
+        common.save_json("settings.json", settings)
 
 
 def change_passphrase(stdscr):
