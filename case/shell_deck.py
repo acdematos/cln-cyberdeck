@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Scallop-shell clamshell case for the Pi 2 cyberdeck (Bambu Lab A1 mini, 180 mm bed).
+"""Scallop-shell clamshell case for the Pi 3 Model B cyberdeck (Bambu Lab A1 mini, 180 mm bed).
 
 Parts (one deck):
-  shell.stl  - lid, lower part: holds the 5" screen with the Pi 2 behind it
+  shell.stl  - lid, lower part: holds the 5" screen with the Pi 3 behind it
   cap.stl    - lid, domed top: glues onto the shell (split so neither needs tall supports)
   bezel.stl  - front plate with the screen window; screws into the shell (4x M3 x 8 mm)
   base.stl   - bottom shell: pocket for the mini wireless keyboard

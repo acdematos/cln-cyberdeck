@@ -1,6 +1,6 @@
 # DECK: software for the CLN team cyberdecks
 
-A terminal app for the Raspberry Pi 2 decks (Raspberry Pi OS Lite, no desktop needed). One menu:
+A terminal app for the Raspberry Pi 3 Model B decks (Raspberry Pi OS Lite, no desktop needed). The Pi 3's built-in Wi-Fi is all the network it needs: no USB Wi-Fi dongle. One menu:
 
 | # | Screen | What it does |
 |---|---|---|
@@ -13,6 +13,8 @@ A terminal app for the Raspberry Pi 2 decks (Raspberry Pi OS Lite, no desktop ne
 | 7 | **Background** | Switch between a black and a white background (or press `t` in the menu). Each deck remembers its own choice. |
 
 ## Install (on each deck)
+
+**Wi-Fi:** the Pi 3 Model B has Wi-Fi built in. The easiest way is to type your network name and password in Raspberry Pi Imager's settings (the gear / "Edit settings") when you write the SD card. Later, run `sudo nmtui` on the deck to change networks. Use the 5 V / 3 A power supplies: the Pi 3 needs at least 2.5 A.
 
 1. Copy this `deck` folder to the Pi (USB stick, or `scp -r deck pi@deck-01.local:`).
 2. On the Pi, with internet access:

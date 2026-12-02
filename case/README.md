@@ -1,6 +1,6 @@
 # Scallop clamshell case (Bambu Lab A1 mini)
 
-A rounded seashell-style clamshell for the Pi 2 cyberdeck. The lid is a domed, fluted scallop that holds the 5" screen with the Pi 2 behind it. The base holds the mini wireless keyboard, which lifts out.
+A rounded seashell-style clamshell for the Pi 3 Model B cyberdeck. The lid is a domed, fluted scallop that holds the 5" screen with the Pi 3 behind it. The base holds the mini wireless keyboard, which lifts out.
 
 ![modes](preview/modes.png)
 
@@ -45,7 +45,7 @@ All parts fit the A1 mini's 180 × 180 mm bed. **Turn off skirt and brim.** The 
 ## Assembly
 
 1. **Glue the cap onto the shell.** The rim on top of the shell fits the groove under the cap. Use a thin line of glue and clamp it for a few minutes. You never need to open the cap again, because you reach the Pi from the screen side.
-2. Put the 5" screen (already on the Pi 2, with the HDMI cable, Wi-Fi dongle and keyboard receiver plugged in) face down onto the bezel's frame.
+2. Put the 5" screen (already on the Pi 3, with the HDMI cable and keyboard receiver plugged in) face down onto the bezel's frame.
 3. Lower the lid over it and route the power cable out through the slot on either side.
 4. Turn it over and screw the bezel on with the 4 M3 screws.
 5. **Hinge:** lay the two links in the gaps between the base's knuckles, and push a 115 mm filament pin through the lower holes (base + links). Do the same for the lid's knuckles and the links' upper holes. Melt the pin ends slightly so they can't slide out.
