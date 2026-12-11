@@ -171,14 +171,25 @@ def bgrid(lo, hi, res):
     return ax[0][:, None, None], ax[1][None, :, None], ax[2][None, None, :], np.array(lo, float)
 
 
+# The Pi is mounted on the back of the screen, so screen + Pi drop in as one unit:
+# one opening under the screen for the Pi (inside the 4 screw bosses), widened on the
+# right where the cables from the screen's side plugs go down.
+OPEN_MAIN = dict(x0=-62.0, x1=38.0, hy=36.0, r=5.0)
+OPEN_CABLES = dict(x0=30.0, x1=62.0, hy=30.0, r=5.0)
+
+
+def opening(X, Y):
+    a, b = OPEN_MAIN, OPEN_CABLES
+    m = smin_box2d(X - (a["x0"] + a["x1"]) / 2, Y, (a["x1"] - a["x0"]) / 2, a["hy"], a["r"])
+    c = smin_box2d(X - (b["x0"] + b["x1"]) / 2, Y, (b["x1"] - b["x0"]) / 2, b["hy"], b["r"])
+    return np.minimum(m, c)
+
+
 def plate_legs_sdf(X, Y, Z):
     """Plate face down at z 0..t, legs up to z t+LEG_H. Mirror-symmetric in y, so flipping is safe."""
     p, s, t = PLATE, SCREEN, PLATE["t"]
     v = np.maximum(smin_box2d(X, Y, p["w"] / 2, p["d"] / 2, p["r"]), slab(Z, 0, t))
-    w = WINDOW
-    v = np.maximum(v, -smin_box2d(X - s["cx"], Y - s["cy"], w["w"] / 2, w["d"] / 2, w["r"]))
-    c = CABLE_SLOT
-    v = np.maximum(v, -smin_box2d(X - (c["x0"] + c["x1"]) / 2, Y, (c["x1"] - c["x0"]) / 2, c["hy"], c["r"]))
+    v = np.maximum(v, -opening(X, Y))
     v = np.maximum(v, -disc(X, Y, FINGER["x"], FINGER["y"], FINGER["r"]))
     for lx, ly in LEG_XY:                       # legs grow up from the plate's underside
         v = np.minimum(v, np.maximum(disc(X, Y, lx, ly, LEG_R), slab(Z, t - 0.5, t + LEG_H)))
@@ -213,15 +224,12 @@ def mesh_fn(fn, lo, hi, res):
 
 
 def one_print(res=0.4):
-    """Both bodies placed on the 180 x 180 bed, in one STL."""
-    p, t = PLATE, SMALL_TRAY
-    v1, f1 = mesh_fn(plate_legs_sdf, (-p["w"] / 2 - 1, -p["d"] / 2 - 1, -1), (p["w"] / 2 + 1, p["d"] / 2 + 1, p["t"] + LEG_H + 1), res)
-    v2, f2 = mesh_fn(small_tray_sdf, (-t["w"] / 2 - 1, -t["d"] / 2 - 1, -1), (t["w"] / 2 + 1, t["d"] / 2 + 1, t["t"] + STANDOFF_H + PIN_H + 1), res)
-    v1 = v1 + [BED / 2, 1.5 + p["d"] / 2, 0]                     # plate along the front of the bed
-    v2 = v2 + [BED / 2, BED - 1.5 - t["d"] / 2, 0]               # tray in the strip behind it
-    for v in (v1, v2):
-        v[:, 2] -= v[:, 2].min()
-    return np.vstack([v1, v2]), np.vstack([f1, f2 + len(v1)]), (v1, f1, v2, f2)
+    """The plate with its legs, centred on the 180 x 180 bed (the Pi rides on the screen's back)."""
+    p = PLATE
+    v, f = mesh_fn(plate_legs_sdf, (-p["w"] / 2 - 1, -p["d"] / 2 - 1, -1), (p["w"] / 2 + 1, p["d"] / 2 + 1, p["t"] + LEG_H + BOSS_H + 1), res)
+    v = v + [BED / 2, BED / 2, 0]
+    v[:, 2] -= v[:, 2].min()
+    return v, f, (v, f, None, None)
 
 
 if __name__ == "__main__":
@@ -232,5 +240,5 @@ if __name__ == "__main__":
     print("fit_test", check(v, f))
     v, f, (v1, f1, v2, f2) = one_print()
     write_stl(os.path.join(out, "deck_inlay_one_print.stl"), v, f)
-    print("plate+legs", check(v1, f1), "| pi tray", check(v2, f2))
+    print("plate+legs", check(v1, f1))
     print("whole print fits", np.round(v.min(0), 1).tolist(), "to", np.round(v.max(0), 1).tolist())
