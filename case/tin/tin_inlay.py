@@ -156,10 +156,77 @@ def check(v, f):
                 watertight=bool((c == 2).all()))
 
 
+# ================= one-print version: plate + legs in one piece, Pi tray beside it =================
+# The plate prints upside down (screen side on the bed, legs pointing up), so nothing needs supports.
+# The screen is located by its 4 screws, so there's no pocket. Everything fits the 180 x 180 bed.
+BED = 180.0
+SMALL_TRAY = dict(w=66.0, d=54.0, r=4.0, t=2.0)       # just under the Pi's 4 holes
+SMALL_STANDOFF_R = 2.8
+
+
+def bgrid(lo, hi, res):
+    """Broadcastable float32 axes (saves memory compared with a full meshgrid)."""
+    ax = [np.arange(lo[i], hi[i] + res, res, dtype=np.float32) for i in range(3)]
+    return ax[0][:, None, None], ax[1][None, :, None], ax[2][None, None, :], np.array(lo, float)
+
+
+def plate_legs_sdf(X, Y, Z):
+    """Plate face down at z 0..t, legs up to z t+LEG_H. Mirror-symmetric in y, so flipping is safe."""
+    p, s, t = PLATE, SCREEN, PLATE["t"]
+    v = np.maximum(smin_box2d(X, Y, p["w"] / 2, p["d"] / 2, p["r"]), slab(Z, 0, t))
+    w = WINDOW
+    v = np.maximum(v, -smin_box2d(X - s["cx"], Y - s["cy"], w["w"] / 2, w["d"] / 2, w["r"]))
+    c = CABLE_SLOT
+    v = np.maximum(v, -smin_box2d(X - (c["x0"] + c["x1"]) / 2, Y, (c["x1"] - c["x0"]) / 2, c["hy"], c["r"]))
+    v = np.maximum(v, -disc(X, Y, FINGER["x"], FINGER["y"], FINGER["r"]))
+    for lx, ly in LEG_XY:                       # legs grow up from the plate's underside
+        v = np.minimum(v, np.maximum(disc(X, Y, lx, ly, LEG_R), slab(Z, t - 0.5, t + LEG_H)))
+    for hx, hy in screw_xy():                   # screw holes; nut traps open upwards (= under the plate)
+        v = np.maximum(v, -disc(X, Y, hx, hy, SCREW_R))
+        v = np.maximum(v, -np.maximum(hexagon(X - hx, Y - hy, NUT_AF / 2), slab(Z, t - NUT_DEPTH, t + 1)))
+    return v
+
+
+def small_tray_sdf(X, Y, Z):
+    t = SMALL_TRAY
+    v = np.maximum(smin_box2d(X, Y, t["w"] / 2, t["d"] / 2, t["r"]), slab(Z, 0, t["t"]))
+    mx = sum(h[0] for h in PI_HOLES) / 4          # the Pi's holes sit towards one end of the board,
+    my = sum(h[1] for h in PI_HOLES) / 4          # so centre the small tray on the holes
+    for hx, hy in PI_HOLES:
+        x, y = hx - mx, hy - my
+        so = np.maximum(disc(X, Y, x, y, SMALL_STANDOFF_R), slab(Z, t["t"] - 0.1, t["t"] + STANDOFF_H))
+        pin = np.maximum(disc(X, Y, x, y, PIN_R), slab(Z, t["t"] + STANDOFF_H - 0.1, t["t"] + STANDOFF_H + PIN_H))
+        v = np.minimum(v, np.minimum(so, pin))
+    return v
+
+
+def mesh_fn(fn, lo, hi, res):
+    X, Y, Z, lo = bgrid(lo, hi, res)
+    vol = fn(X, Y, Z).astype(np.float32)
+    vol[vol == 0] = 1e-4
+    v, f, _, _ = measure.marching_cubes(vol, 0.0, spacing=(res, res, res))
+    return v + lo, f
+
+
+def one_print(res=0.4):
+    """Both bodies placed on the 180 x 180 bed, in one STL."""
+    p, t = PLATE, SMALL_TRAY
+    v1, f1 = mesh_fn(plate_legs_sdf, (-p["w"] / 2 - 1, -p["d"] / 2 - 1, -1), (p["w"] / 2 + 1, p["d"] / 2 + 1, p["t"] + LEG_H + 1), res)
+    v2, f2 = mesh_fn(small_tray_sdf, (-t["w"] / 2 - 1, -t["d"] / 2 - 1, -1), (t["w"] / 2 + 1, t["d"] / 2 + 1, t["t"] + STANDOFF_H + PIN_H + 1), res)
+    v1 = v1 + [BED / 2, 1.5 + p["d"] / 2, 0]                     # plate along the front of the bed
+    v2 = v2 + [BED / 2, BED - 1.5 - t["d"] / 2, 0]               # tray in the strip behind it
+    for v in (v1, v2):
+        v[:, 2] -= v[:, 2].min()
+    return np.vstack([v1, v2]), np.vstack([f1, f2 + len(v1)]), (v1, f1, v2, f2)
+
+
 if __name__ == "__main__":
     out = sys.argv[1] if len(sys.argv) > 1 else "out"
     os.makedirs(out, exist_ok=True)
-    for name in PARTS:
-        v, f = mesh(name)
-        write_stl(os.path.join(out, f"{name}.stl"), v, f)
-        print(name, check(v, f))
+    v, f = mesh("fit_test")
+    write_stl(os.path.join(out, "fit_test.stl"), v, f)
+    print("fit_test", check(v, f))
+    v, f, (v1, f1, v2, f2) = one_print()
+    write_stl(os.path.join(out, "deck_inlay_one_print.stl"), v, f)
+    print("plate+legs", check(v1, f1), "| pi tray", check(v2, f2))
+    print("whole print fits", np.round(v.min(0), 1).tolist(), "to", np.round(v.max(0), 1).tolist())
