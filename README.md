@@ -16,17 +16,23 @@ A terminal app for the Raspberry Pi 3 Model B decks (Raspberry Pi OS Lite, no de
 
 **Wi-Fi:** the Pi 3 Model B has Wi-Fi built in. The easiest way is to type your network name and password in Raspberry Pi Imager's settings (the gear / "Edit settings") when you write the SD card. Later, run `sudo nmtui` on the deck to change networks. Use the 5 V / 3 A power supplies: the Pi 3 needs at least 2.5 A.
 
-1. Copy this `deck` folder to the Pi (USB stick, or `scp -r deck pi@raspberrypi.local:`).
-2. On the Pi, with internet access, install it **with the name of the person who gets this deck**:
+1. On the Pi, with internet access, download the software from GitHub:
    ```
-   cd deck
+   sudo apt update
+   sudo apt install -y git
+   git clone https://github.com/acdematos/cln-cyberdeck.git
+   ```
+2. Install it **with the name of the person who gets this deck**:
+   ```
+   cd cln-cyberdeck
    sh install.sh Anna
    ```
    This sets the deck up for Anna: her name appears in the chat, help alerts and games, and the Pi's network name becomes `deck-anna`. It also installs `python3-cryptography` (encryption) and `python3-pil` (logo images). Do the same on the other decks with `Anka`, `Yevhen`, `Steffi` and `Thorlakur`.
-3. To boot straight into the menu: `sudo raspi-config` → System Options → Boot / Auto Login → **Console Autologin**. Reboot.
-4. On first start, type the **team passphrase**. Use exactly the same one on all 5 decks (8+ characters). Check that the 4-character key code shown in the menu (for example `key #7f3a`) matches on every deck.
+3. For the deck's 80×24 text screen, run `sudo dpkg-reconfigure console-setup` and pick UTF-8 → Guess optimal character set → **Terminus** → **10x20**.
+4. To boot straight into the menu: `sudo raspi-config` → System Options → Boot / Auto Login → **Console Autologin**. Reboot.
+5. On first start, type the **team passphrase**. Use exactly the same one on all 5 decks (8+ characters). Check that the 4-character key code shown in the menu (for example `key #7f3a`) matches on every deck.
 
-If you skip the name in step 2, the deck asks "Whose deck is this?" the first time it starts. To pass a deck to someone else later, run `python3 /opt/deck/set_name.py Steffi`, or type `/nick Steffi` in the chat.
+To update a deck later: `cd cln-cyberdeck && git pull && sh install.sh`. If you skip the name in step 2, the deck asks "Whose deck is this?" the first time it starts. To pass a deck to someone else later, run `python3 /opt/deck/set_name.py Steffi`, or type `/nick Steffi` in the chat.
 
 Type `deck` to open the menu any time; **Exit** goes back to the Linux prompt.
 
