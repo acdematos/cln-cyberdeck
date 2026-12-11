@@ -24,7 +24,7 @@ TIN_FLOOR = (153.0, 100.0)    # inside the bottom tray
 TIN_DEPTH = 70.0              # floor to rim
 
 # ---- the plate ----------------------------------------------------------------------
-PLATE = dict(w=172.0, d=120.0, r=14.0, t=4.0)     # outline: ~5 mm clear of the tin walls
+PLATE = dict(w=172.0, d=120.0, r=14.0, t=5.0)     # outline: ~5 mm clear of the tin walls
 PLATE_TOP = 58.0              # height of the plate's top face above the floor (glass ends ~6 mm below the rim)
 
 # ---- 5" HDMI Display-B (MPI5001): 121.11 x 95.24 overall (with its 4 corner ears) ----
@@ -33,9 +33,13 @@ POCKET_CLEAR, POCKET_DEPTH = 0.6, 1.2
 WINDOW = dict(w=108.0, d=62.0, r=4.0)               # opening under the screen's back for its parts
 CABLE_SLOT = dict(x0=52.0, x1=66.0, hy=30.0, r=4.0)  # HDMI + USB cables go down here
 FINGER = dict(x=77.0, y=0.0, r=6.5)               # lift the plate out to reach the Pi
+# screw holes for the screen's 4 corner ears: 113.11 x 85.92 apart (MPI5001 drawing),
+# M2.5 screw from the top, M2.5 nut in a hex trap underneath
+SCREEN_HOLES = (113.11, 85.92)
+SCREW_R, NUT_AF, NUT_DEPTH = 1.45, 5.3, 2.2
 
 # ---- legs ---------------------------------------------------------------------------
-LEG_XY = [(-64.0, -38.0), (64.0, -38.0), (-64.0, 38.0), (64.0, 38.0)]  # inside the floor tray
+LEG_XY = [(-58.0, -38.0), (64.0, -38.0), (-58.0, 38.0), (64.0, 38.0)]  # inside the floor tray, clear of the screws
 LEG_R, PEG_R, PEG_H, HOLE_R, HOLE_H = 5.0, 2.8, 2.0, 3.0, 2.2
 LEG_H = PLATE_TOP - PLATE["t"]
 
@@ -58,6 +62,17 @@ def disc(X, Y, cx, cy, r):
     return np.hypot(X - cx, Y - cy) - r
 
 
+def screw_xy():
+    s, (dx, dy) = SCREEN, SCREEN_HOLES
+    return [(s["cx"] + sx * dx / 2, s["cy"] + sy * dy / 2) for sx in (-1, 1) for sy in (-1, 1)]
+
+
+def hexagon(px, py, apothem):
+    """Flat-sided hexagon (a nut seen from above), flats facing +-y."""
+    px, py = np.abs(px), np.abs(py)
+    return np.maximum(py, px * 0.8660254 + py * 0.5) - apothem
+
+
 def plate_sdf(X, Y, Z):
     p, s = PLATE, SCREEN
     s2 = smin_box2d(X, Y, p["w"] / 2, p["d"] / 2, p["r"])
@@ -72,6 +87,10 @@ def plate_sdf(X, Y, Z):
     c = CABLE_SLOT
     v = np.maximum(v, -smin_box2d(X - (c["x0"] + c["x1"]) / 2, Y, (c["x1"] - c["x0"]) / 2, c["hy"], c["r"]))
     v = np.maximum(v, -disc(X, Y, FINGER["x"], FINGER["y"], FINGER["r"]))
+    # screen screws: through hole + hex nut trap from underneath
+    for hx, hy in screw_xy():
+        v = np.maximum(v, -disc(X, Y, hx, hy, SCREW_R))
+        v = np.maximum(v, -np.maximum(hexagon(X - hx, Y - hy, NUT_AF / 2), slab(Z, -1, NUT_DEPTH)))
     # blind holes underneath for the legs' pegs
     for lx, ly in LEG_XY:
         v = np.maximum(v, -np.maximum(disc(X, Y, lx, ly, HOLE_R), slab(Z, -1, HOLE_H)))
@@ -79,9 +98,16 @@ def plate_sdf(X, Y, Z):
 
 
 def fit_test_sdf(X, Y, Z):
-    p = PLATE
+    p, sc = PLATE, SCREEN
     s2 = smin_box2d(X, Y, p["w"] / 2, p["d"] / 2, p["r"])
-    return np.maximum(np.maximum(s2, -(s2 + 3.0)), slab(Z, 0, 1.0))
+    ring = np.maximum(s2, -(s2 + 3.0))
+    pk = smin_box2d(X - sc["cx"], Y - sc["cy"], sc["w"] / 2 + POCKET_CLEAR, sc["d"] / 2 + POCKET_CLEAR, 1.5)
+    ring = np.minimum(ring, np.maximum(pk, -(pk + 1.6)))                       # where the screen goes
+    ring = np.minimum(ring, np.maximum(np.abs(Y) - 1.5, np.abs(X) - p["w"] / 2))  # bar joining the two
+    for hx, hy in screw_xy():                                                  # screw holes to check
+        ring = np.minimum(ring, np.maximum(disc(X, Y, hx, hy, 3.2), -disc(X, Y, hx, hy, SCREW_R)))
+    ring = np.maximum(ring, -np.minimum.reduce([disc(X, Y, hx, hy, SCREW_R) for hx, hy in screw_xy()]))
+    return np.maximum(ring, slab(Z, 0, 1.0))
 
 
 def leg_sdf(X, Y, Z):
