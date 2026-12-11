@@ -15,15 +15,15 @@ The tin sizes were measured from photos, so they're estimates. If the fit test i
 
 ## Extra hardware per deck
 
-4 × M2.5 × 8 mm screws and 4 × M2.5 nuts (the screen's ear holes are about 2.7 mm, too small for M3), a short USB-A to micro-USB cable (Pi → screen power and touch), and a rubber grommet for the power cable hole.
+4 × M2.5 × 10 mm screws and 4 × M2.5 nuts (the screen's ear holes are about 2.7 mm, too small for M3), a short USB-A to micro-USB cable (Pi → screen power and touch), and a rubber grommet for the power cable hole.
 
 ## Assembly
 
 1. Push the Pi's four corner holes onto the tray's pins and set the tray in the middle of the tin's floor. The plastic keeps the Pi off the metal.
 2. Plug in the keyboard receiver, the flat HDMI cable and the micro-USB cable.
-3. Push an M2.5 nut into each of the four hex pockets under the plate.
+3. Push an M2.5 nut into each of the four hex pockets on the round bosses under the plate. They're a snug fit, so press them in with a fingertip or the flat of a screwdriver. The screws only ever thread into these metal nuts, never into the plastic, so you can take the screen off and put it back as often as you like without wearing the inlay.
 4. Stand the plate in the tin over the Pi, feed the HDMI and USB cables up through the slot, and plug them into the screen's side.
-5. Lay the screen on the plate with its ports towards the slot, and screw it down through its 4 corner ears into the nuts.
+5. Lay the screen on the plate with its ports towards the slot, and screw it down through its 4 corner ears into the nuts. Snug is enough: don't force them.
 6. **Power cable:** the tin needs a hole. File a small notch in the base's rim, or drill a 10 mm hole in the side with a step drill, and fit a rubber grommet so the cable can't rub on the metal edge.
 7. Lift the plate out by the finger hole whenever you need to reach the Pi.
 

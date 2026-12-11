@@ -36,10 +36,11 @@ FINGER = dict(x=77.0, y=0.0, r=6.5)               # lift the plate out to reach 
 # screw holes for the screen's 4 corner ears: 113.11 x 85.92 apart (MPI5001 drawing),
 # M2.5 screw from the top, M2.5 nut in a hex trap underneath
 SCREEN_HOLES = (113.11, 85.92)
-SCREW_R, NUT_AF, NUT_DEPTH = 1.45, 5.3, 2.2
+SCREW_R, NUT_AF, NUT_DEPTH = 1.5, 5.2, 2.3       # plain hole: the thread only ever grips the metal nut
+BOSS_R, BOSS_H = 4.6, 3.0                         # thick plastic around each nut, under the plate
 
 # ---- legs ---------------------------------------------------------------------------
-LEG_XY = [(-58.0, -38.0), (64.0, -38.0), (-58.0, 38.0), (64.0, 38.0)]  # inside the floor tray, clear of the screws
+LEG_XY = [(-40.0, -42.0), (20.0, -42.0), (-40.0, 42.0), (20.0, 42.0)]  # on the floor tray, well clear of the screws
 LEG_R, PEG_R, PEG_H, HOLE_R, HOLE_H = 5.0, 2.8, 2.0, 3.0, 2.2
 LEG_H = PLATE_TOP - PLATE["t"]
 
@@ -181,9 +182,12 @@ def plate_legs_sdf(X, Y, Z):
     v = np.maximum(v, -disc(X, Y, FINGER["x"], FINGER["y"], FINGER["r"]))
     for lx, ly in LEG_XY:                       # legs grow up from the plate's underside
         v = np.minimum(v, np.maximum(disc(X, Y, lx, ly, LEG_R), slab(Z, t - 0.5, t + LEG_H)))
-    for hx, hy in screw_xy():                   # screw holes; nut traps open upwards (= under the plate)
+    top = t + BOSS_H                            # bosses under the screw holes (they point up while printing)
+    for hx, hy in screw_xy():
+        v = np.minimum(v, np.maximum(disc(X, Y, hx, hy, BOSS_R), slab(Z, t - 0.5, top)))
+    for hx, hy in screw_xy():                   # plain screw hole + hex nut pocket at the boss's end
         v = np.maximum(v, -disc(X, Y, hx, hy, SCREW_R))
-        v = np.maximum(v, -np.maximum(hexagon(X - hx, Y - hy, NUT_AF / 2), slab(Z, t - NUT_DEPTH, t + 1)))
+        v = np.maximum(v, -np.maximum(hexagon(X - hx, Y - hy, NUT_AF / 2), slab(Z, top - NUT_DEPTH, top + 1)))
     return v
 
 
